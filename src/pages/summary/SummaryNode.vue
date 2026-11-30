@@ -35,7 +35,7 @@ const isChild = computed(() => props.depth > 0);
       <div class="bbs-summary-main">
         <header class="bbs-summary-meta">
           <template v-if="row.kind === 'comp'">
-            <span class="bbs-summary-badge">{{ ctx.levelLabel(row.level, row.imported) }}</span>
+            <span class="bbs-summary-badge">{{ ctx.levelLabel(row.level, row.imported, row.id) }}</span>
             <span class="bbs-summary-loc">{{ ctx.floorLabel(row) }}</span>
             <span v-if="ctx.rowRelative(row)" class="bbs-summary-rel">({{ ctx.rowRelative(row) }})</span>
             <span v-if="ctx.rowTime(row)" class="bbs-summary-time">{{ ctx.rowTime(row) }}</span>

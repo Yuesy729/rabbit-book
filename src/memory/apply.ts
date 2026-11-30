@@ -1,3 +1,4 @@
+import { isAtomicSummary } from '@/memory/types';
 import { apiSettings } from '@/api/settings';
 import { getContext, setMessageText, type STMessage } from '@/st/context';
 import { fmtItemLogInline } from './prompts';
@@ -1571,6 +1572,9 @@ export function deriveMemory(
   if (!chat) return { state: mem.state, protagonist: mem.protagonist, items: mem.items, plans: mem.plans, scenes: mem.scenes, npcs: mem.npcs, itemLog: mem.itemLog, lifeDetails: mem.lifeDetails, knowledge: mem.knowledge, vars: mem.vars };
   const end = typeof upToExclusive === 'number' ? Math.min(upToExclusive, chat.length) : chat.length;
   for (let i = 0; i < end; i++) {
+    for (const batch of chat[i]?.rabbit_acu_batches ?? []) {
+      applyStoredDeltaTo(mem, batch.delta, { id: batch.id, createdAt: batch.createdAt, time: '' });
+    }
     if (chat[i]?.extra?.rabbit_omit) continue; // 番外楼:不参与派生重放
     if (!leafValid(chat[i])) continue;
     const leaf = getLeaf(chat[i])!;
@@ -1901,9 +1905,19 @@ export function latestLeaf(): { index: number; leaf: LeafExtra } | null {
  */
 export function appendOpToLatestLeaf(op: StoredDelta): boolean {
   const found = latestLeaf();
+  const chat = getContext()?.chat ?? [];
+  // 导入后可能还没有原生叶子，或最后一片叶子早于数据库快照。
+  // 此时把手动编辑作为新操作接在快照后面，保留事项和物品操作的先后顺序。
+  for (let i = chat.length - 1; i > (found?.index ?? -1); i--) {
+    const batches = chat[i]?.rabbit_acu_batches;
+    if (!batches?.length) continue;
+    batches.push({ id: uid('manual_state'), createdAt: nowMs(), delta: JSON.parse(JSON.stringify(op)) });
+    recomputeDerived();
+    scheduleLeafFlush();
+    return true;
+  }
   if (!found) return false;
   const { index, leaf } = found;
-  const chat = getContext()!.chat;
   const d: StoredDelta = (leaf.delta ??= {});
   let changed = false;
 
@@ -2614,7 +2628,7 @@ export function pruneBrokenComps(): boolean {
     if (verdict.has(id)) return verdict.get(id)!;
     const comp = byId.get(id);
     if (!comp) return liveLeafIds.has(id); // 不是压缩节点:看是不是现存有效叶子
-    if (comp.imported) return true; // 导入历史是无 child 的原子节点,楼层范围直接代表其完整性
+    if (isAtomicSummary(comp)) return true; // 导入历史是无 child 的原子节点,楼层范围直接代表其完整性
     if (stack.has(id)) return false; // 防环
     stack.add(id);
     let ok = comp.childIds.length > 0;

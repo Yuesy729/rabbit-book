@@ -35,7 +35,7 @@ export interface SummaryCtx {
   onDelete: (r: SummaryRow) => void;
   nodeFloors: (n: ViewNode, map: Map<string, ViewNode>) => [number, number];
   toRow: (n: ViewNode, map: Map<string, ViewNode>) => SummaryRow;
-  levelLabel: (level: number, imported?: boolean) => string;
+  levelLabel: (level: number, imported?: boolean, id?: string) => string;
   floorLabel: (r: SummaryRow) => string;
   rowTime: (r: SummaryRow) => string;
   rowRelative: (r: SummaryRow) => string;

@@ -18,6 +18,17 @@ import { computed, nextTick, ref } from 'vue';
 
 // NPC 是从叶子摘要重放出的派生数据,手动操作写入「最新一条有效叶子」;无有效叶子时无处挂载。
 const hasLeaf = computed(() => derivedMeta.hasLeaf);
+const databaseNotes = computed(() => {
+  const groups = new Map<string, string[]>();
+  for (const detail of memory.lifeDetails) {
+    if (!detail.id.startsWith('detail:acu_')) continue;
+    const name = detail.subject || 'user';
+    const notes = groups.get(name) ?? [];
+    notes.push(detail.text);
+    groups.set(name, notes);
+  }
+  return groups;
+});
 const protagonistName = computed(() => {
   void derivedMeta.rev;
   return getContext()?.name1?.trim() || '主角';
@@ -509,6 +520,10 @@ function deleteKnow(k: MemKnowledge) {
             <div v-if="memory.protagonist.condition" class="bbs-npc-field f-cond"><dt>状态</dt><dd>{{ memory.protagonist.condition }}</dd></div>
           </dl>
           <p v-else-if="!protagonistHasData" class="bbs-npc-mainhint">尚无主角状态记录。后续摘要会从剧情中的明确事实逐步补充。</p>
+          <details v-if="databaseNotes.has('user')" class="bbs-npc-fields">
+            <summary>数据库人物档案</summary>
+            <p v-for="text in databaseNotes.get('user')" :key="text">{{ text }}</p>
+          </details>
         </div>
       </article>
     </div>
@@ -536,7 +551,8 @@ function deleteKnow(k: MemKnowledge) {
                   <button class="bbs-item-act bbs-item-del" type="button" title="删除" @click="askRemove(n)"><Icon name="trash" /></button>
                 </span>
               </div>
-              <dl v-if="n.title || n.relation || fmtNpcAffinity(n) || n.outfit || n.condition || n.follow || n.location || knowCount(n)" class="bbs-npc-fields">
+              <dl v-if="n.desc || n.title || n.relation || fmtNpcAffinity(n) || n.outfit || n.condition || n.follow || n.location || knowCount(n)" class="bbs-npc-fields">
+                <div v-if="n.desc" class="bbs-npc-field f-desc"><dt>外貌</dt><dd>{{ n.desc }}</dd></div>
                 <div v-if="n.title" class="bbs-npc-field f-title"><dt>身份</dt><dd>{{ n.title }}</dd></div>
                 <div v-if="n.relation" class="bbs-npc-field f-rel"><dt>关系</dt><dd>{{ n.relation }}</dd></div>
                 <div v-if="fmtNpcAffinity(n)" class="bbs-npc-field"><dt title="对主角的内心好感与外在态度估计">好感</dt><dd>{{ fmtNpcAffinity(n) }}</dd></div>
@@ -549,6 +565,10 @@ function deleteKnow(k: MemKnowledge) {
                 <div v-if="knowCount(n)" class="bbs-npc-field f-know" :title="knowTitle(n)" @click="openKnow(n)"><dt>了解</dt><dd><span class="bbs-npc-know-text">{{ knowPreview(n) }}</span><span class="bbs-npc-know-count">{{ knowCount(n) }} 条</span></dd></div>
               </dl>
               <p v-else class="bbs-npc-mainhint">尚无状态记录 —— 编辑可补充当前着装 / 状态 / 所在。</p>
+              <details v-if="databaseNotes.has(n.name)" class="bbs-npc-fields">
+                <summary>数据库人物档案</summary>
+                <p v-for="text in databaseNotes.get(n.name)" :key="text">{{ text }}</p>
+              </details>
             </div>
           </article>
         </div>
@@ -607,6 +627,10 @@ function deleteKnow(k: MemKnowledge) {
                 <div v-if="n.ties" class="bbs-npc-field f-ties"><dt>人际</dt><dd>{{ n.ties }}</dd></div>
                 <div v-if="knowCount(n)" class="bbs-npc-field f-know" :title="knowTitle(n)" @click="openKnow(n)"><dt>了解</dt><dd><span class="bbs-npc-know-text">{{ knowPreview(n) }}</span><span class="bbs-npc-know-count">{{ knowCount(n) }} 条</span></dd></div>
               </dl>
+              <details v-if="databaseNotes.has(n.name)" class="bbs-npc-fields">
+                <summary>数据库人物档案</summary>
+                <p v-for="text in databaseNotes.get(n.name)" :key="text">{{ text }}</p>
+              </details>
             </div>
           </article>
         </div>
@@ -657,6 +681,10 @@ function deleteKnow(k: MemKnowledge) {
                 <div v-if="n.personality" class="bbs-npc-field f-trait"><dt>性格</dt><dd>{{ n.personality }}</dd></div>
                 <div v-if="knowCount(n)" class="bbs-npc-field f-know" :title="knowTitle(n)" @click="openKnow(n)"><dt>了解</dt><dd><span class="bbs-npc-know-text">{{ knowPreview(n) }}</span><span class="bbs-npc-know-count">{{ knowCount(n) }} 条</span></dd></div>
               </dl>
+              <details v-if="databaseNotes.has(n.name)" class="bbs-npc-fields">
+                <summary>数据库人物档案</summary>
+                <p v-for="text in databaseNotes.get(n.name)" :key="text">{{ text }}</p>
+              </details>
             </div>
           </article>
         </div>
@@ -710,6 +738,10 @@ function deleteKnow(k: MemKnowledge) {
                 </div>
                 <div v-if="knowCount(n)" class="bbs-npc-field f-know" :title="knowTitle(n)" @click="openKnow(n)"><dt>了解</dt><dd><span class="bbs-npc-know-text">{{ knowPreview(n) }}</span><span class="bbs-npc-know-count">{{ knowCount(n) }} 条</span></dd></div>
               </dl>
+              <details v-if="databaseNotes.has(n.name)" class="bbs-npc-fields">
+                <summary>数据库人物档案</summary>
+                <p v-for="text in databaseNotes.get(n.name)" :key="text">{{ text }}</p>
+              </details>
             </div>
           </article>
         </div>

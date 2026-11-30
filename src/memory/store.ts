@@ -103,7 +103,7 @@ export function recomputeDerived(): void {
     }
   }
   derivedMeta.leaves = leaves;
-  derivedMeta.hasLeaf = leaves.some(l => !l.stale);
+  derivedMeta.hasLeaf = leaves.some(l => !l.stale) || !!chat?.some(m => m.rabbit_acu_batches?.length);
   derivedMeta.latestStoryTime = latestStoryTime(chat);
   // 待摘要楼层(AI 楼且无有效叶子),供摘要页「未摘要楼层」列表逐楼补摘
   derivedMeta.pendingFloors = chat ? pendingAiFloors(chat) : [];
@@ -286,6 +286,7 @@ function cleanSummaryNode(s: MemSummary, idx: number): MemSummary {
     timeEnd: optText(s.timeEnd),
     timeLabel: optText(s.timeLabel),
     childIds: Array.isArray(s.childIds) ? s.childIds.map(x => scalarText(x)).filter(Boolean) : [],
+    acuFloor: Number.isSafeInteger(s.acuFloor) && s.acuFloor! >= 0 ? s.acuFloor : undefined,
     imported: s.imported === true ? true : undefined,
     importedFloorStart:
       s.imported === true && Number.isFinite(s.importedFloorStart) && (s.importedFloorStart as number) >= 0

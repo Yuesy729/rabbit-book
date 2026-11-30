@@ -5,6 +5,8 @@
  */
 
 export interface STMessage {
+  /** 数据库导入的状态快照独立于正文和逐楼摘要，按所在楼层重放。 */
+  rabbit_acu_batches?: { id: string; createdAt: number; delta: import('@/memory/types').StoredDelta }[];
   name: string;
   is_user: boolean;
   is_system: boolean;

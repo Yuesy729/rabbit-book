@@ -361,10 +361,17 @@ export interface MemSummary {
   childIds: string[];
   /** 从插件外部导入的原子历史节点。它没有逐楼叶子,由下面的楼层范围直接代表旧剧情。 */
   imported?: boolean;
+  /** 外部表格首次可用的楼层。只用于历史检索，不代表它覆盖的正文范围。 */
+  acuFloor?: number;
   /** 导入历史覆盖的起始楼层(当前第一版固定为 0,保留字段供以后扩展分段导入)。 */
   importedFloorStart?: number;
   /** 导入历史覆盖的截止楼层(含)。范围内楼层不再重复补摘。 */
   importedFloorEnd?: number;
+}
+
+/** 外部纪要可以是独立终端，大纲有关联明细时仍按普通父节点处理。 */
+export function isAtomicSummary(node: MemSummary): boolean {
+  return node.imported === true || (node.acuFloor !== undefined && !node.childIds.length);
 }
 
 /** 覆盖型当前状态 */

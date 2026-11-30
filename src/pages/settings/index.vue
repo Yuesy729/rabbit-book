@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AcuImport from '@/components/AcuImport.vue';
 import Collapsible from '@/components/Collapsible.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import BbsSelect from '@/components/BbsSelect.vue';
@@ -778,6 +779,7 @@ function exportPublicApiDocument() {
 
     <div class="bbs-sections">
       <!-- 基本设置 -->
+      <AcuImport />
       <Collapsible title="柏宝书数据导入" :open="false">
         <p class="bbs-field-hint">一次复制全部角色单聊和群聊的摘要、总结及其他记忆，并导入柏宝书设置，包括副 API 密钥、模型、提示词和向量配置。同名设置以柏宝书为准，兔之书独有的副 API 渠道会保留。</p>
         <button class="bbs-btn bbs-btn-sm bbs-btn-primary" type="button" :disabled="importStatus.busy" @click="importAllBaiBai">

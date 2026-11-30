@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAtomicSummary } from '@/memory/types';
 import Icon from '@/components/Icon.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import ModalMask from '@/components/ModalMask.vue';
@@ -322,9 +323,9 @@ const byId = computed<Map<string, ViewNode>>(() => {
       id: s.id, kind: 'comp', level: s.level, text: s.text,
       timeStart: s.timeStart, timeEnd: s.timeEnd, timeLabel: s.timeLabel,
       createdAt: s.createdAt, childIds: s.childIds ?? [],
-      msgIndex: s.imported ? (s.importedFloorEnd ?? -1) : -1,
-      active: s.imported === true,
-      atomic: s.imported === true,
+      msgIndex: s.acuFloor ?? (s.imported ? (s.importedFloorEnd ?? -1) : -1),
+      active: s.imported === true || s.acuFloor !== undefined,
+      atomic: isAtomicSummary(s),
       floorStart: s.importedFloorStart,
       floorEnd: s.importedFloorEnd,
     });
@@ -370,7 +371,7 @@ function toRow(n: ViewNode, map: Map<string, ViewNode>): SummaryRow {
     floorHi: hi,
     msgIndex: n.kind === 'leaf' ? n.msgIndex : undefined,
     stale: false,
-    imported: n.atomic === true,
+    imported: n.atomic === true && n.floorEnd !== undefined,
   };
 }
 
@@ -711,7 +712,9 @@ const currentTime = computed(() => derivedMeta.latestStoryTime || memory.state.t
 /** 当前时间的周几(仅标准公历带年份才有);展示用 */
 const currentWeekday = computed(() => weekdayLabel(currentTime.value));
 
-function levelLabel(level: number, imported = false): string {
+function levelLabel(level: number, imported = false, id = ''): string {
+  if (id.startsWith('acu_log:')) return '数据库纪要';
+  if (id.startsWith('acu_outline:')) return '总体大纲';
   if (imported) return '导入历史';
   if (level === 0) return '摘要';
   return `总结L${level}`;
@@ -1137,7 +1140,7 @@ provide(SUMMARY_CTX, {
           <header class="bbs-summary-meta">
             <!-- 总结:层级标签 + 范围药丸 + 相对时间(留题首行)+ 绝对时间(窄屏换行) -->
             <template v-if="r.kind === 'comp'">
-              <span class="bbs-summary-badge">{{ levelLabel(r.level, r.imported) }}</span>
+              <span class="bbs-summary-badge">{{ levelLabel(r.level, r.imported, r.id) }}</span>
               <span class="bbs-summary-loc">{{ floorLabel(r) }}</span>
               <span v-if="rowRelative(r)" class="bbs-summary-rel">({{ rowRelative(r) }})</span>
               <span v-if="rowTime(r)" class="bbs-summary-time">{{ rowTime(r) }}</span>
@@ -1376,7 +1379,7 @@ provide(SUMMARY_CTX, {
       <div v-if="editing" class="bbs-modal" role="dialog" aria-modal="true" :aria-label="editing.kind === 'comp' ? '编辑总结' : '编辑摘要'">
         <header class="bbs-modal-head">
           <span class="bbs-modal-title">
-            {{ editing.kind === 'comp' ? `编辑${levelLabel(editing.level, editing.imported)}` : `编辑摘要 · 楼层 #${editing.msgIndex}` }}
+            {{ editing.kind === 'comp' ? `编辑${levelLabel(editing.level, editing.imported, editing.compId)}` : `编辑摘要 · 楼层 #${editing.msgIndex}` }}
           </span>
           <button class="bbs-summary-act" type="button" title="关闭" @click="cancelEdit"><Icon name="close" /></button>
         </header>

@@ -1,3 +1,4 @@
+import { isAtomicSummary } from '@/memory/types';
 /**
  * 把记忆注入回主对话上下文。
  *
@@ -144,9 +145,9 @@ function buildView(
       createdAt: s.createdAt,
       childIds: s.childIds ?? [],
       // 导入历史以覆盖截止楼作为“历史发生位置”,便于 beforeIndex 判定;普通 comp 仍由后代叶子决定。
-      msgIndex: s.imported ? (s.importedFloorEnd ?? -1) : -1,
-      active: s.imported === true,
-      atomic: s.imported === true,
+      msgIndex: s.acuFloor ?? (s.imported ? (s.importedFloorEnd ?? -1) : -1),
+      active: s.imported === true || s.acuFloor !== undefined,
+      atomic: isAtomicSummary(s),
       floorStart: s.importedFloorStart,
       floorEnd: s.importedFloorEnd,
     });
