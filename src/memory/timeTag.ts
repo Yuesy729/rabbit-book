@@ -476,11 +476,19 @@ export function readVarsTagText(mes: string): string | null {
 /* ============ 自动注册「仅显示层隐藏」正则到 ST ============ */
 
 // ST 全局正则脚本存在 extension_settings.regex(数组)。每类标签使用独立固定 id,做到幂等。
-// 时间脚本保留历史 id 'bbs-time-tag-hide':升级时原来的合并规则会原位收窄为时间规则,
-// 不会留下旧规则再额外创建一条重复规则。
-const HIDE_TIME_SCRIPT_ID = 'bbs-time-tag-hide';
-const HIDE_ITEMS_SCRIPT_ID = 'bbs-items-tag-hide';
-const HIDE_VARS_SCRIPT_ID = 'bbs-vars-tag-hide';
+const HIDE_TIME_SCRIPT_ID = 'rabbit-book-time-tag-hide';
+const HIDE_ITEMS_SCRIPT_ID = 'rabbit-book-items-tag-hide';
+const HIDE_VARS_SCRIPT_ID = 'rabbit-book-vars-tag-hide';
+
+/** 1.4.2 与柏宝书共用 id。只认领名称也属于兔之书的旧条目。 */
+function migrateHideRegexIds(list: Array<Record<string, unknown>>): void {
+  for (const entry of list) {
+    if (typeof entry.id === 'string' && /^bbs-(time|items|vars)-tag-hide$/.test(entry.id)
+        && String(entry.scriptName).startsWith('兔之书 · ')) {
+      entry.id = entry.id.replace('bbs-', 'rabbit-book-');
+    }
+  }
+}
 // regex_placement(见 ST regex/engine.js):0=MD_DISPLAY 1=USER_INPUT 2=AI_OUTPUT
 const PLACEMENT_MD_DISPLAY = 0;
 const PLACEMENT_USER_INPUT = 1;
@@ -515,6 +523,7 @@ export function ensureHideRegexRegistered(): void {
   if (!es) return;
   if (!Array.isArray(es.regex)) es.regex = [];
   const list = es.regex as Array<Record<string, unknown>>;
+  migrateHideRegexIds(list);
 
   const common = {
     replaceString: '',
@@ -565,6 +574,7 @@ export function removeHideRegex(): void {
   const es = ctx?.extensionSettings as Record<string, unknown> | undefined;
   if (!es || !Array.isArray(es.regex)) return;
   const list = es.regex as Array<Record<string, unknown>>;
+  migrateHideRegexIds(list);
   const ids = new Set([HIDE_TIME_SCRIPT_ID, HIDE_ITEMS_SCRIPT_ID, HIDE_VARS_SCRIPT_ID]);
   const next = list.filter(s => !ids.has(String(s?.id ?? '')));
   if (next.length !== list.length) {

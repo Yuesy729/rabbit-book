@@ -3,8 +3,8 @@
 本文面向 SillyTavern 插件、脚本和预设作者。兔之书提供三种只读入口：
 
 1. JavaScript 全局 API：`globalThis.RabbitBook`
-2. STscript 斜杠命令：`/bbs-get`
-3. ST 宏：`{{bbsVars}}`、`{{bbsVar::路径}}` 等
+2. STscript 斜杠命令：`/rabbit-get`
+3. ST 宏：`{{rabbitVars}}`、`{{rabbitVar::路径}}` 等
 
 公开接口只返回深拷贝 DTO，不暴露 Vue 响应式对象、聊天消息引用或写入方法。外部代码修改返回值不会改动兔之书数据。
 
@@ -308,25 +308,25 @@ window.addEventListener('rabbit-book:changed', event => {
 
 连续发生的内部更新可能合并为一次 `changed` 通知。消费方应把通知理解为“数据可能已变化”，收到后重新调用查询方法，不要自行猜测增量。
 
-## `/bbs-get` 斜杠命令
+## `/rabbit-get` 斜杠命令
 
 默认输出紧凑 JSON，可直接进入 STscript 管道：
 
 ```text
-/bbs-get resource=snapshot
-/bbs-get resource=var path="关系.爱丽丝.好感度" floor=42 at=after format=raw
-/bbs-get resource=history before=42 format=text
-/bbs-get resource=injectedHistory format=text
-/bbs-get resource=floor floor=42 format=json
-/bbs-get resource=context floor=42 format=json
+/rabbit-get resource=snapshot
+/rabbit-get resource=var path="关系.爱丽丝.好感度" floor=42 at=after format=raw
+/rabbit-get resource=history before=42 format=text
+/rabbit-get resource=injectedHistory format=text
+/rabbit-get resource=floor floor=42 format=json
+/rabbit-get resource=context floor=42 format=json
 ```
 
 也可以把资源名作为第一个无名参数：
 
 ```text
-/bbs-get snapshot
-/bbs-get history before=42 format=text
-/bbs-get injectedHistory format=text
+/rabbit-get snapshot
+/rabbit-get history before=42 format=text
+/rabbit-get injectedHistory format=text
 ```
 
 参数：
@@ -351,27 +351,27 @@ window.addEventListener('rabbit-book:changed', event => {
 ### 新旧宏引擎都支持
 
 ```text
-{{bbsVars}}       当前变量树，紧凑 JSON
-{{bbsState}}      当前时间/地点状态，紧凑 JSON
-{{bbsSnapshot}}   当前完整快照，紧凑 JSON
-{{bbsHistory}}    当前全部压缩历史，带相对时间的纯文本
-{{bbsInjectedHistory}} 与正常记忆注入相同，跳过滑动窗口内摘要
+{{rabbitVars}}       当前变量树，紧凑 JSON
+{{rabbitState}}      当前时间/地点状态，紧凑 JSON
+{{rabbitSnapshot}}   当前完整快照，紧凑 JSON
+{{rabbitHistory}}    当前全部压缩历史，带相对时间的纯文本
+{{rabbitInjectedHistory}} 与正常记忆注入相同，跳过滑动窗口内摘要
 ```
 
 ### 新宏引擎支持参数
 
 ```text
-{{bbsVar::关系.爱丽丝.好感度}}
-{{bbsVar::队伍[0].hp::42::after}}
-{{bbsSnapshot::42::before}}
-{{bbsSnapshot::42::after}}
-{{bbsHistory::42}}
-{{bbsFloor::42}}
+{{rabbitVar::关系.爱丽丝.好感度}}
+{{rabbitVar::队伍[0].hp::42::after}}
+{{rabbitSnapshot::42::before}}
+{{rabbitSnapshot::42::after}}
+{{rabbitHistory::42}}
+{{rabbitFloor::42}}
 ```
 
-`{{bbsHistory}}` 和 `{{bbsHistory::42}}` 返回 `getHistory(...).relativeText`。后者只包含 `mesid < 42` 的剧情，并以第 42 楼之前的最新故事时间计算“昨天”“三天前”和周几等标记。
+`{{rabbitHistory}}` 和 `{{rabbitHistory::42}}` 返回 `getHistory(...).relativeText`。后者只包含 `mesid < 42` 的剧情，并以第 42 楼之前的最新故事时间计算“昨天”“三天前”和周几等标记。
 
-`{{bbsInjectedHistory}}` 返回 `getInjectedHistory().relativeText`，与正常记忆注入使用相同的节点选择和相对时间规则，因此会自动跳过滑动窗口内仍发送全文的摘要。
+`{{rabbitInjectedHistory}}` 返回 `getInjectedHistory().relativeText`，与正常记忆注入使用相同的节点选择和相对时间规则，因此会自动跳过滑动窗口内仍发送全文的摘要。
 
 宏中的字符串值原样返回；数字和布尔值转为字符串；对象和数组使用紧凑 JSON；`null`、不存在的变量或查询错误返回空字符串。
 
@@ -381,7 +381,7 @@ window.addEventListener('rabbit-book:changed', event => {
 globalThis.RabbitBook.capabilities.parameterizedMacros
 ```
 
-若为 `false`，改用 `/bbs-get` 或 JavaScript API。
+若为 `false`，改用 `/rabbit-get` 或 JavaScript API。
 
 ## 错误与边界
 

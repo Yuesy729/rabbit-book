@@ -6,7 +6,7 @@ import BbsSelect from '@/components/BbsSelect.vue';
 import Icon from '@/components/Icon.vue';
 import ModalMask from '@/components/ModalMask.vue';
 import { fetchModels, testChannel } from '@/api/client';
-import { apiSettings, newChannel, normalizeSummaryInterval, resolveVectorModel, sanitizeTagName, type ApiChannel, type Verbosity } from '@/api/settings';
+import { apiSettings, importChangedPaintChannels, newChannel, normalizeSummaryInterval, resolveVectorModel, sanitizeTagName, type ApiChannel, type Verbosity } from '@/api/settings';
 import { getContext } from '@/st/context';
 import {
   JAILBREAK_PROMPT,
@@ -404,6 +404,7 @@ async function refreshVecBackend(): Promise<void> {
   }
 }
 onMounted(refreshVecBackend);
+onMounted(importChangedPaintChannels);
 
 /* —— 检测更新:版本区块 + 确认弹窗 —— */
 const updateConfirmOpen = ref(false);
@@ -689,24 +690,24 @@ function scorePct(score: number): number {
 /* —— 获取数据:宏速查 + 公共接口文档导出 —— */
 const DATA_MACROS = [
   {
-    token: '{{bbsInjectedHistory}}',
+    token: '{{rabbitInjectedHistory}}',
     title: '正常注入历史',
     desc: '与兔之书正常注入一致,自动跳过滑动窗口内仍发送全文的摘要。',
   },
   {
-    token: '{{bbsHistory}}',
+    token: '{{rabbitHistory}}',
     title: '全部压缩历史',
     desc: '返回当前聊天全部有效摘要与总结,包括滑动窗口内已有摘要的楼层。',
   },
   {
-    token: '{{bbsVars}}',
+    token: '{{rabbitVars}}',
     title: '全部变量',
     desc: '返回当前自定义变量树的紧凑 JSON。',
   },
   {
-    token: '{{bbsVar::路径}}',
+    token: '{{rabbitVar::路径}}',
     title: '单个变量',
-    desc: '按路径读取变量,例如 {{bbsVar::关系.爱丽丝.好感度}}。需要新版宏引擎。',
+    desc: '按路径读取变量,例如 {{rabbitVar::关系.爱丽丝.好感度}}。需要新版宏引擎。',
   },
 ] as const;
 

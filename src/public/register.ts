@@ -32,6 +32,10 @@ import type {
   RabbitBookApi,
 } from './types';
 
+function baiBaiBookActive(): boolean {
+  return typeof (globalThis as Record<string, unknown>).bbs_generateInterceptor === 'function';
+}
+
 export const PUBLIC_READY_EVENT = 'rabbit-book:ready';
 export const PUBLIC_CHANGED_EVENT = 'rabbit-book:changed';
 
@@ -75,7 +79,9 @@ function emitNotice(type: PublicChangeNotice['type']): void {
   }
   const eventName = type === 'ready' ? PUBLIC_READY_EVENT : PUBLIC_CHANGED_EVENT;
   window.dispatchEvent(new CustomEvent(eventName, { detail: clonePublic(detail) }));
-  window.dispatchEvent(new CustomEvent(`st-baibai-book:${type}`, { detail: clonePublic(detail) }));
+  if (globalThis.STBaiBaiBook === globalThis.RabbitBook && !baiBaiBookActive()) {
+    window.dispatchEvent(new CustomEvent(`st-baibai-book:${type}`, { detail: clonePublic(detail) }));
+  }
 }
 
 function queueChangedNotice(): void {
@@ -224,7 +230,8 @@ async function registerSlashCommand(): Promise<boolean> {
 
     const named = (props: Record<string, unknown>) => SlashCommandNamedArgument.fromProps(props);
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
-      name: 'bbs-get',
+      name: 'rabbit-get',
+      aliases: baiBaiBookActive() ? [] : ['bbs-get'],
       callback: (args: Record<string, unknown>, unnamed: unknown): string => {
         const namedResource = String(args.resource ?? '').trim();
         const resource = normalizeResource(namedResource || firstUnnamed(unnamed));
@@ -415,7 +422,10 @@ async function registerMacros(): Promise<{ macros: boolean; parameterized: boole
             macroSafe(() => getFloor(numericArg(floor, 'floor')!)),
         }],
       ];
-      const results = definitions.map(([name, options]) => macroModule.macros.register(name, options));
+      const results = definitions.map(([name, options]) => {
+        if (!baiBaiBookActive()) macroModule.macros.register(name, options);
+        return macroModule.macros.register(name.replace(/^bbs/, 'rabbit'), options);
+      });
       return {
         macros: results.every(Boolean),
         parameterized: results.every(Boolean),
@@ -436,7 +446,8 @@ async function registerMacros(): Promise<{ macros: boolean; parameterized: boole
       ['bbsInjectedHistory', () => macroSafe(() => getInjectedHistory().relativeText), '返回与正常记忆注入相同、已跳过滑动窗口的历史剧情文本。'],
     ];
     for (const [name, handler, description] of stableMacros) {
-      legacyModule.MacrosParser.registerMacro(name, handler, description);
+      if (!baiBaiBookActive()) legacyModule.MacrosParser.registerMacro(name, handler, description);
+      legacyModule.MacrosParser.registerMacro(name.replace(/^bbs/, 'rabbit'), handler, description);
     }
     return { macros: true, parameterized: false };
   } catch (error) {
@@ -452,7 +463,7 @@ export async function registerPublicInterface(): Promise<void> {
   bumpPublicRevision();
   const api = createApi();
   globalThis.RabbitBook = api;
-  globalThis.STBaiBaiBook = api;
+  if (!baiBaiBookActive()) globalThis.STBaiBaiBook ??= api;
 
   watch(
     [() => derivedMeta.rev, () => memory.summaries],

@@ -694,6 +694,55 @@ function bindSharedChannelsListener(): void {
   });
 }
 
+// 绘和柏宝书通过这个酒馆账户级事件发布副 API 渠道。只读来源，在兔之书内留独立副本。
+const PAINT_CHANNELS_EVENT = 'st-baibai-api-channels:changed';
+const PAINT_LINKS_KEY = 'rabbit_book_paint_channel_links';
+interface PaintChannelLink {
+  source: ApiChannel;
+  localId: string;
+}
+
+export function importChangedPaintChannels(): void {
+  const ctx = getContext();
+  const ext = ctx?.extensionSettings;
+  const store = readSharedChannels(ext?.baibai_api_channels);
+  if (!ext || !store) return;
+
+  const known = ext[PAINT_LINKS_KEY] as PaintChannelLink[] | undefined;
+  const links = new Map((Array.isArray(known) ? known : []).map(link => [link.source.id, link]));
+  const next: PaintChannelLink[] = [];
+  let changed = false;
+  for (const source of store.channels) {
+    const last = links.get(source.id);
+    if (last && JSON.stringify(last.source) === JSON.stringify(source)) {
+      next.push(last);
+      continue;
+    }
+    let localId = last?.localId ?? source.id;
+    const index = apiSettings.channels.findIndex(channel => channel.id === localId);
+    if (index >= 0) {
+      const local = { ...apiSettings.channels[index], id: source.id };
+      if (JSON.stringify(local) !== JSON.stringify(source)) {
+        if (last && JSON.stringify(local) === JSON.stringify(last.source)) {
+          apiSettings.channels[index] = { ...source, id: localId };
+        } else {
+          // 两端各自编辑过同一 ID，保留原来的渠道和任务指派。
+          localId = newChannel().id;
+          apiSettings.channels.push({ ...source, id: localId });
+        }
+      }
+    } else {
+      apiSettings.channels.push({ ...source, id: localId });
+    }
+    next.push({ source, localId });
+    changed = true;
+  }
+  if (changed || next.length !== links.size) {
+    ext[PAINT_LINKS_KEY] = JSON.parse(JSON.stringify(next));
+    persist();
+  }
+}
+
 function hydrateSharedChannels(legacyChannels: ApiChannel[]): void {
   const ctx = getContext();
   if (!ctx?.extensionSettings) return;
@@ -706,6 +755,7 @@ function hydrateSharedChannels(legacyChannels: ApiChannel[]): void {
     writeSharedChannels(false);
   }
   bindSharedChannelsListener();
+  window.addEventListener(PAINT_CHANNELS_EVENT, importChangedPaintChannels);
 }
 
 /* ============ 排除设置共享存储(与柏宝绘共用,协议与渠道完全同构) ============ */
@@ -944,6 +994,7 @@ export function hydrateSettings(): void {
 
   // 排除名单共享存储接管(在播种之后:老用户名单/新播种规则作为种子写入)
   hydrateSharedExcludes();
+  importChangedPaintChannels();
 
   ready = true;
   for (const cb of readyCbs.splice(0)) {

@@ -1,12 +1,12 @@
 {
   "display_name": "兔之书",
-  "loading_order": 100,
+  "loading_order": 101,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=1.4.2",
+  "js": "dist/index.js?ver=1.4.3",
   "generate_interceptor": "rabbit_generateInterceptor",
   "author": "柏柏（原作） / Yuesy729（兔之书）",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "homePage": "https://github.com/Yuesy729/rabbit-book",
   "auto_update": false,
   "minimum_client_version": "1.12.13"

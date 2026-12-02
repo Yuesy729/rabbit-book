@@ -1,8 +1,8 @@
 import { openBook } from '@/state/ui';
 import { ensureIconFallback } from '@/st/iconFallback';
 
-const BTN_ID = 'bbs-topbar-button';
-const STYLE_ID = 'bbs-topbar-style';
+const BTN_ID = 'rabbit-book-topbar-button';
+const STYLE_ID = 'rabbit-book-topbar-style';
 
 function ensureStyle(): void {
   // 美化主题可能清空顶栏图标字形,用高特异性选择器强制还原(见 iconFallback)

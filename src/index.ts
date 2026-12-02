@@ -30,7 +30,7 @@ function restoreBookMemory() {
   });
 }
 
-const HOST_ID = 'bbs-app-host';
+const HOST_ID = 'rabbit-book-app-host';
 
 /**
  * 生成拦截器:ST 在每次生成前会 await 调用 manifest.generate_interceptor 指名的全局函数,

@@ -1,6 +1,6 @@
 import { openBook } from '@/state/ui';
 
-const MENU_ITEM_ID = 'bbs-menu-item';
+const MENU_ITEM_ID = 'rabbit-book-menu-item';
 
 /**
  * 往 ST 的 #extensionsMenu(魔杖菜单)末尾注入"兔之书"入口。

@@ -1,7 +1,7 @@
 import { openBook } from '@/state/ui';
 
-const BTN_ID = 'bbs-qr-button';
-const BAR_CLASS = 'bbs-qr-bar'; // 仅当 #qr--bar 不存在时,我们自建的条加这个标记类,便于回收
+const BTN_ID = 'rabbit-book-qr-button';
+const BAR_CLASS = 'rabbit-book-qr-bar'; // 仅当 #qr--bar 不存在时,我们自建的条加这个标记类,便于回收
 
 /**
  * 往聊天框上方注入一个「兔之书」按钮,外观与 ST 原生快速回复按钮**完全一致**。

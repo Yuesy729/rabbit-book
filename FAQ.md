@@ -373,8 +373,8 @@
 能,路径与内部一致:
 
 - JS:`RabbitBook.getVar('关系.爱丽丝.好感度')`
-- 宏:`{{bbsVar::关系.爱丽丝.好感度}}`
-- 斜杠命令:`/bbs-get vars` 拿整棵树。
+- 宏:`{{rabbitVar::关系.爱丽丝.好感度}}`
+- 斜杠命令:`/rabbit-get vars` 拿整棵树。
 
 详见 [第 8 节](#8-公共-api--宏--斜杠命令)。
 
@@ -507,24 +507,24 @@ api.subscribe(fn);                 // 订阅变化
 
 ### STscript 斜杠命令
 
-`/bbs-get`:`resource` 可取值 `var` / `vars` / `state` / `protagonist` / `items` / `plans` / `scenes` / `npcs` / `itemLog` / `snapshot` / `history` / `injectedHistory` / `floor` / `context`(省略时默认 snapshot);参数 `path`(变量路径)、`floor`(ST 零基 mesid)、`at`(before/after)、`before`(历史截止楼)、`format`(json/raw/text)。例如:
+`/rabbit-get`:`resource` 可取值 `var` / `vars` / `state` / `protagonist` / `items` / `plans` / `scenes` / `npcs` / `itemLog` / `snapshot` / `history` / `injectedHistory` / `floor` / `context`(省略时默认 snapshot);参数 `path`(变量路径)、`floor`(ST 零基 mesid)、`at`(before/after)、`before`(历史截止楼)、`format`(json/raw/text)。例如:
 
 ```stscript
-/bbs-get resource=var path="关系.爱丽丝.好感度" floor=42 at=after format=raw
-/bbs-get resource=context floor=42 format=json
+/rabbit-get resource=var path="关系.爱丽丝.好感度" floor=42 at=after format=raw
+/rabbit-get resource=context floor=42 format=json
 ```
 
 ### 宏
 
 新宏引擎(实验性宏系统开启时)注册了参数化宏,旧宏引擎仅支持固定无参数宏:
 
-- `{{bbsVars}}` → 当前自定义变量 JSON
-- `{{bbsState}}` → 当前时间与地点状态
-- `{{bbsSnapshot}}`、`{{bbsSnapshot::42::after}}` → 完整快照(可指定楼层/前后)
-- `{{bbsHistory}}`、`{{bbsHistory::42}}` → 带相对时间的压缩历史
-- `{{bbsInjectedHistory}}` → 与正常记忆注入同口径的历史
-- `{{bbsVar::关系.爱丽丝.好感度}}`、`{{bbsVar::队伍[0].hp::42::after}}` → 单变量(点号/数组路径,可带楼层)
-- `{{bbsFloor::42}}` → 单楼(正文 + 叶子摘要 JSON)
+- `{{rabbitVars}}` → 当前自定义变量 JSON
+- `{{rabbitState}}` → 当前时间与地点状态
+- `{{rabbitSnapshot}}`、`{{rabbitSnapshot::42::after}}` → 完整快照(可指定楼层/前后)
+- `{{rabbitHistory}}`、`{{rabbitHistory::42}}` → 带相对时间的压缩历史
+- `{{rabbitInjectedHistory}}` → 与正常记忆注入同口径的历史
+- `{{rabbitVar::关系.爱丽丝.好感度}}`、`{{rabbitVar::队伍[0].hp::42::after}}` → 单变量(点号/数组路径,可带楼层)
+- `{{rabbitFloor::42}}` → 单楼(正文 + 叶子摘要 JSON)
 
 ### 就绪事件
 
