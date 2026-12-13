@@ -1,3 +1,4 @@
+import { flushLeavesNow } from './chatSave';
 import { getContext, type STContext, type STMessage } from '@/st/context';
 import { legacyExtraFields } from './legacyBook';
 
@@ -107,7 +108,7 @@ export async function loadArchivedMemory(onRestored: () => void): Promise<void> 
     if (!live || live.chat !== chat || currentArchiveKey(live) !== key) return;
     restoreArchive(archive, live.chatMetadata, chat, path);
     onRestored();
-    await live.saveChat();
+    await flushLeavesNow();
   })();
   loading.set(chat, { key, promise });
   try { await promise; } finally { if (loading.get(chat)?.promise === promise) loading.delete(chat); }

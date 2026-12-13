@@ -1,4 +1,5 @@
-import { apiSettings, currentCharKey } from '@/api/settings';
+import { bindSaveGuard, flushLeavesNow, reportSaveError, resetChatSaves, scheduleLeafFlush } from './chatSave';
+import { apiSettings, currentCharKey, engineActiveHere } from '@/api/settings';
 import { getContext, type STMessage } from '@/st/context';
 import { reactive } from 'vue';
 import { deriveMemory, getLeaf, leafValid } from './apply';
@@ -110,30 +111,9 @@ export function recomputeDerived(): void {
   derivedMeta.rev++; // 通知外部视图(楼内面板)派生已刷新
 }
 
-/* ============ 落盘:叶子在 chat 文件,森林在 metadata ============ */
+/* ============ 落盘:叶子和 metadata 随同一份聊天一起保存 ============ */
 
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** 防抖落盘叶子(写进 chat 文件)。合并连续多楼摘要为一次 saveChat。 */
-export function scheduleLeafFlush(): void {
-  const ctx = getContext();
-  if (!ctx?.saveChat) return;
-  if (flushTimer) clearTimeout(flushTimer);
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
-    void ctx.saveChat();
-  }, 1500);
-}
-
-/** 立即落盘(切聊天/卸载前调用,避免丢未落盘叶子) */
-export function flushLeavesNow(): void {
-  if (flushTimer) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
-  const ctx = getContext();
-  void ctx?.saveChat?.();
-}
+export { flushLeavesNow, scheduleLeafFlush } from './chatSave';
 
 /**
  * 把森林(压缩节点)+ **仅 chat 层**变量模板写回 chat_metadata 并持久化。
@@ -148,7 +128,7 @@ export function saveMemory() {
     varsTemplate: JSON.parse(JSON.stringify(memory.varTemplates.chat)),
   };
   (ctx.chatMetadata as Record<string, unknown>)[MEMORY_KEY] = snapshot;
-  ctx.saveMetadataDebounced?.();
+  scheduleLeafFlush();
 }
 
 /* ============ 迁移 v2 → v3 ============ */
@@ -319,10 +299,7 @@ function loadVarTemplates(rawChatTemplate: unknown): Record<VarTier, VarTemplate
 export function loadMemory() {
   const ctx = getContext();
   const meta = ctx?.chatMetadata as Record<string, unknown> | undefined;
-  if (ctx?.getCurrentChatId?.() && meta && ctx.chat?.length && copyBaiBaiChat(meta, ctx.chat)) {
-    // 酒馆的 chat 保存同时持久化当前聊天元数据和所有消息（含未选中的 swipe）。
-    void ctx.saveChat().catch(e => console.error('[兔之书] 保存导入的旧聊天失败', e));
-  }
+  let migratedChat = !!(ctx?.getCurrentChatId?.() && meta && ctx.chat?.length && copyBaiBaiChat(meta, ctx.chat));
   const raw = meta?.[MEMORY_KEY] as Record<string, unknown> | undefined;
   const chat = ctx?.chat ?? null;
   // 变量模板与 summary 迁移正交:chat 层从 metadata 直读,再取全局/角色层(缺失=空模板)
@@ -336,8 +313,7 @@ export function loadMemory() {
       const migrated = migrateV2toV3(raw, chat);
       if (migrated) {
         assignForest(memory, migrated.summaries, varTemplates);
-        // 先把叶子落盘(saveChat)成功,再升 version 写 metadata,保证可重入
-        flushLeavesNow();
+        migratedChat = true;
         saveMemory();
       } else {
         // 延后迁移:暂用旧森林里的压缩节点(level≥1),叶子等下次 chat 就绪再搬
@@ -351,6 +327,7 @@ export function loadMemory() {
     assignForest(memory, [], varTemplates);
   }
   recomputeDerived();
+  if (migratedChat) void flushLeavesNow().catch(reportSaveError);
 }
 
 /**
@@ -378,12 +355,13 @@ export function replaceVarsTemplate(tier: VarTier, tpl: VarTemplate): void {
   recomputeDerived();
 }
 
-/** 监听聊天切换:切走前 flush 未落盘叶子,切来后重载 */
+/** CHAT_CHANGED 到达时已是新聊天，只清理旧任务并重载。 */
 export function bindChatLifecycle() {
   const ctx = getContext();
   if (!ctx?.eventSource || !ctx?.eventTypes) return;
+  bindSaveGuard(ctx, engineActiveHere);
   ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, () => {
-    flushLeavesNow();
+    resetChatSaves();
     loadMemory();
   });
   // 首次载入

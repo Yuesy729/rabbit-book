@@ -1,3 +1,4 @@
+import { chatGuard } from './chatSave';
 import type { ChatMsg } from '@/api/client';
 import { mainApiAvailable, requestCompletion, requestViaMainApi } from '@/api/client';
 import { apiSettings, engineActiveHere, getChannelForTask, normalizeSummaryInterval } from '@/api/settings';
@@ -928,112 +929,36 @@ export function prevAiFloor(chat: STMessage[], skipLastAi: boolean): number {
   return -1;
 }
 
-/** 把递增的索引列表合并成连续区间(供 /hide 0-3 这种批量参数用) */
-export function coalesceRanges(indices: number[]): Array<[number, number]> {
-  const sorted = [...new Set(indices)].sort((a, b) => a - b);
-  const ranges: Array<[number, number]> = [];
-  for (const i of sorted) {
-    const last = ranges[ranges.length - 1];
-    if (last && i === last[1] + 1) last[1] = i;
-    else ranges.push([i, i]);
-  }
-  return ranges;
-}
-
 /**
- * 同步滑动窗口隐藏状态:
- *  - 隐藏「保留窗口之前、已被摘要覆盖、尚未隐藏」的消息。
- *  - 取消隐藏「曾由本插件隐藏、但现在不应隐藏」的消息。
- * 走 ST 原生 /hide(对齐 Horae、自动同步 DOM、走官方入口),
- * /unhide,同时用 extra.rabbit_hidden 私有标记区分「我们隐藏的」与「ST 原生系统楼」。
- * 只隐藏已被摘要覆盖的,绝不制造信息黑洞。
+ * 与 ST /hide 同步相同的内存字段、消息节点和翻页按钮。
+ * 所有区段同步修改，最后合并保存，避免每一段都触发整份聊天写入。
  */
 async function syncWindowHiddenState(chat: STMessage[]): Promise<void> {
+  const ctx = getContext();
+  if (!ctx || ctx.chat !== chat) return;
   const keepStart = resolveKeepStart(chat);
   const covered = coveredSet(chat);
   const imported = importedHistoryRanges();
-  const ctx = getContext();
-  if (!ctx) return;
-
-  const toHide: number[] = [];
-  const toUnhide: number[] = [];
+  const root = typeof document === 'undefined' ? null : document.getElementById('chat');
+  let changed = false;
   for (let i = 0; i < chat.length; i++) {
     const m = chat[i];
     if (!m) continue;
-    // 用户明确把一段旧剧情交给“导入历史”接管时,整段都隐藏,不再受最近窗口保留数影响,
-    // 否则导入正文会与窗口内旧原文重复注入。删除导入节点后会自动走下面的 unhide。
-    const shouldHide = covered.has(i) && (i < keepStart || floorInImportedRanges(i, imported));
-    if (shouldHide) {
-      if (!m.extra?.rabbit_hidden || m.is_system !== true) toHide.push(i);
-    } else if (m.extra?.rabbit_hidden) {
-      toUnhide.push(i);
+    const hide = covered.has(i) && (i < keepStart || floorInImportedRanges(i, imported));
+    if (hide) {
+      if (m.is_system) continue; // 不接管用户手动隐藏的楼层或系统消息
+      m.extra = { ...m.extra, rabbit_hidden: true };
+    } else {
+      if (!m.extra?.rabbit_hidden) continue;
+      delete m.extra.rabbit_hidden;
     }
+    m.is_system = hide;
+    root?.querySelector(`.mes[mesid="${i}"]`)?.setAttribute('is_system', String(hide));
+    changed = true;
   }
-  if (toHide.length === 0 && toUnhide.length === 0) return;
-
-  const exec = ctx.executeSlashCommandsWithOptions;
-  if (typeof exec === 'function') {
-    for (const [start, end] of coalesceRanges(toUnhide)) {
-      const arg = start === end ? `${start}` : `${start}-${end}`;
-      try {
-        for (let i = start; i <= end; i++) {
-          const m = chat[i];
-          if (!m?.extra?.rabbit_hidden) continue;
-          const { rabbit_hidden: _hidden, ...extra } = m.extra;
-          m.extra = extra;
-        }
-        await exec(`/unhide ${arg}`);
-      } catch (e) {
-        // /unhide 失败则回退到直接写 is_system,保证取消隐藏一定落地
-        for (let i = start; i <= end; i++) {
-          const m = chat[i];
-          if (!m) continue;
-          m.is_system = false;
-          if (m.extra?.rabbit_hidden) {
-            const { rabbit_hidden: _hidden, ...extra } = m.extra;
-            m.extra = extra;
-          }
-        }
-        engineState.lastError = `/unhide ${arg} 失败: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    }
-
-    for (const [start, end] of coalesceRanges(toHide)) {
-      const arg = start === end ? `${start}` : `${start}-${end}`;
-      try {
-        // 预写私有标记 + 内存态,防止 /hide 异步期间的竞态 saveChat 覆盖
-        for (let i = start; i <= end; i++) if (chat[i]) chat[i].extra = { ...(chat[i].extra ?? {}), rabbit_hidden: true };
-        await exec(`/hide ${arg}`);
-      } catch (e) {
-        // /hide 失败则回退到直接写 is_system,保证隐藏一定落地
-        for (let i = start; i <= end; i++) if (chat[i]) chat[i].is_system = true;
-        engineState.lastError = `/hide ${arg} 失败: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    }
-  } else {
-    // 无 slash 执行器(旧版/未就绪):回退直接写 is_system + 重载
-    for (const i of toUnhide) {
-      const m = chat[i];
-      if (!m) continue;
-      m.is_system = false;
-      if (m.extra?.rabbit_hidden) {
-        const { rabbit_hidden: _hidden, ...extra } = m.extra;
-        m.extra = extra;
-      }
-    }
-    for (const i of toHide) {
-      const m = chat[i];
-      if (!m) continue;
-      m.extra = { ...(m.extra ?? {}), rabbit_hidden: true };
-      m.is_system = true;
-    }
-    try {
-      await ctx.saveChat();
-      await ctx.reloadCurrentChat();
-    } catch {
-      /* 刷新失败不致命 */
-    }
-  }
+  if (!changed) return;
+  scheduleLeafFlush();
+  ctx.swipe?.refresh?.();
 }
 
 /**
@@ -1982,8 +1907,10 @@ function reactToChatMutation(syncHidden = false): void {
   // 缓存立即失效、索引另行防抖；UI/派生重算仍按下方 200ms 合并。
   scheduleVectorIndex();
   if (reactTimer) clearTimeout(reactTimer);
+  const current = chatGuard();
   reactTimer = setTimeout(() => {
     reactTimer = null;
+    if (!current()) return;
     pruneBrokenComps(); // 叶子失效 → 删包含它的整条祖先压缩链
     recomputeDerived(); // 删叶/陈旧 → 物品/计划回退;UI(derivedMeta)更新
     if (syncHidden && engineActiveHere() && apiSettings.autoSummaryEnabled) {
@@ -2043,7 +1970,9 @@ export function bindEngine(): void {
   // 再走通用善后(清坏链/重算/刷新)。延迟一拍确保 ST 已把编辑写回 chat[messageId].mes。
   if (et.MESSAGE_EDITED) {
     es.on(et.MESSAGE_EDITED, (messageId?: number) => {
+      const current = chatGuard();
       setTimeout(() => {
+        if (!current()) return;
         if (typeof messageId === 'number') {
           try { syncItemLogFromMessage(messageId); } catch (e) { console.warn('[兔之书] 物品旁注反解析失败', e); }
         }
@@ -2064,6 +1993,8 @@ export function bindEngine(): void {
 
   if (et.CHAT_CHANGED) {
     es.on(et.CHAT_CHANGED, () => {
+      if (reactTimer) clearTimeout(reactTimer);
+      reactTimer = null;
       // 记忆重载由 store 的 CHAT_CHANGED 监听负责;此处仅在其后刷新注入
       clearRecallInjection(); // 切聊天先抹掉上个聊天的召回残留(新聊天下次生成再重算)
       setTimeout(() => {

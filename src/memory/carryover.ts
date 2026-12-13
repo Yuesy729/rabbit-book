@@ -21,6 +21,7 @@ import { resolveKeepStart } from './engine';
 import { knowledgeId } from './knowledge';
 import { refreshInjection, renderHistoryNodes, selectHistoryNodesBefore } from './inject';
 import { latestStoryTime } from './timeTag';
+import { chatGuard } from './chatSave';
 import { memory, recomputeDerived, saveMemory, flushLeavesNow } from './store';
 import type { JsonValue, LeafExtra, MemSummary, StoredDelta } from './types';
 import { isBaiBaoKuAvailable, vecBundleCreate } from '@/api/baibaoku';
@@ -272,6 +273,7 @@ export async function createNewChatWithCarryover(): Promise<boolean> {
     toast('群聊暂不支持带数据建新对话', 'warning');
     return false;
   }
+  const sourceCurrent = chatGuard(ctx);
   const sourceChat = ctx.chat ?? [];
   if (!sourceChat.length) {
     toast('当前对话没有可携带的数据', 'warning');
@@ -347,7 +349,8 @@ export async function createNewChatWithCarryover(): Promise<boolean> {
 
   // ===== 3. 建新对话并切入 =====
   try {
-    await ctx.saveChat();
+    if (!sourceCurrent()) throw new Error('聊天已切换，取消携带');
+    await flushLeavesNow();
     await doNewChat({ deleteCurrentChat: false });
   } catch (e) {
     toast(`创建新对话失败:${e instanceof Error ? e.message : String(e)}`, 'error');
@@ -358,6 +361,10 @@ export async function createNewChatWithCarryover(): Promise<boolean> {
   try {
     const targetCtx = getContext();
     if (!targetCtx) throw new Error('新对话上下文不可用');
+    if (!targetCtx.getCurrentChatId?.() || targetCtx.getCurrentChatId() === sourceChatId ||
+        targetCtx.characterId !== ctx.characterId || targetCtx.groupId || targetCtx.chat?.some(m => m.is_user)) {
+      throw new Error('未确认已进入空白新聊天，已停止写入');
+    }
     const targetChat = targetCtx.chat ?? [];
 
     // 确保有 #0 锚点楼:种子叶子(承载全量状态 delta + 合并摘要文本)必须挂在一条 #0 上。
@@ -366,9 +373,7 @@ export async function createNewChatWithCarryover(): Promise<boolean> {
     //   (这是之前漏掉的分支:空开场白卡会让整个锚点块被跳过,导致窗口外摘要/状态全丢。)
     let anchor: STMessage;
     if (targetChat.length > 0) {
-      // 只在「新对话是全新无 user 楼」时清开场白,避免误删用户已有内容
-      const hasUser = targetChat.some(m => m.is_user);
-      if (!hasUser && carryMessages.length > 0) {
+      if (carryMessages.length > 0) {
         targetChat.splice(1); // 留 #0,删其余开场白
       }
       anchor = targetChat[0];
@@ -430,10 +435,8 @@ export async function createNewChatWithCarryover(): Promise<boolean> {
     // 落盘 + 重算 + 刷新
     recomputeDerived();
     saveMemory();
-    flushLeavesNow();
-    await targetCtx.saveChat();
-    if (typeof targetCtx.saveMetadata === 'function') await targetCtx.saveMetadata();
-    if (typeof targetCtx.reloadCurrentChat === 'function') await targetCtx.reloadCurrentChat();
+    await flushLeavesNow();
+    await targetCtx.printMessages?.(); // 只重绘界面，不从磁盘重载覆盖内存
     refreshInjection();
 
     toast(`已创建新对话:携带 AI ${carryMessages.filter(m => !m.is_user).length} 条,旧剧情摘要 ${mergedSummary ? '1' : '0'} 条`, 'success');

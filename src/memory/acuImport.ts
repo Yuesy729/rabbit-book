@@ -1,3 +1,4 @@
+import { flushLeavesNow } from './chatSave';
 import { getContext, type STContext } from '@/st/context';
 import { itemId, npcId, planId, deriveMemory } from './apply';
 import { loadMemory, memory } from './store';
@@ -136,7 +137,7 @@ export async function importTables(ctx: STContext, tables: Tables, partition?: s
   meta[MEMORY_KEY] = { ...(before as object), version: MEMORY_VERSION, summaries: JSON.parse(JSON.stringify(forest)),
     varsTemplate: JSON.parse(JSON.stringify(memory.varTemplates.chat)) };
   try {
-    await ctx.saveChat();
+    await flushLeavesNow();
   } catch {
     if (previousBatches) anchor.rabbit_acu_batches = previousBatches; else delete anchor.rabbit_acu_batches;
     if (before === undefined) delete meta[MEMORY_KEY]; else meta[MEMORY_KEY] = before;
