@@ -970,7 +970,7 @@ function exportPublicApiDocument() {
           <input :value="apiSettings.autoSummaryInterval" class="bbs-input bbs-num" type="number" min="1" step="1"
             @change="setSummaryInterval" />
         </label>
-        <p class="bbs-field-hint">默认 1。填 3 时，攒够 3 条 AI 回复，第 3 条写完后请求一次，摘要放在这一条回复下。玩家发言随对应回复一起摘，番外跳过。未攒够时继续发送原文。</p>
+        <p class="bbs-field-hint">默认 1。填 3 时，攒够 3 条 AI 回复，第 3 条写完后请求一次，摘要放在这一条回复下。玩家发言随对应回复一起摘，番外跳过。保留最近 AI 消息数设为 0 时，改为每次发送前先摘，不等攒满。</p>
         <div class="bbs-num-row">
           <span class="bbs-field-label">字数档位</span>
           <BbsSelect v-model="apiSettings.verbosity" :options="VERBOSITY_OPTIONS" class="bbs-select-narrow" aria-label="字数档位" />
@@ -980,7 +980,7 @@ function exportPublicApiDocument() {
           <span class="bbs-field-label">保留最近 AI 消息数</span>
           <input v-model.number="apiSettings.keepRecent" class="bbs-input bbs-num" type="number" min="0" />
         </label>
-        <p class="bbs-field-hint">设为 0 时，已摘要的回复只发送摘要，未摘要的仍发送原文。隐藏不会删除聊天记录。</p>
+        <p class="bbs-field-hint">自动摘要开启且保留 0 条时，发送后先摘要上一轮并隐藏原文，再带上摘要和你刚发的消息生成正文。摘要失败会暂停，可点重新生成重试。隐藏不会删除聊天记录。</p>
         <label class="bbs-num-row">
           <span class="bbs-field-label">每次总结 AI 消息数</span>
           <input v-model.number="apiSettings.leafBatchThreshold" class="bbs-input bbs-num" type="number" min="0" />

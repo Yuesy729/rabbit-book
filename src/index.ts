@@ -1,10 +1,11 @@
 import { hydrateSettings } from '@/api/settings';
-import { bindEngine, handleGenerationIntercept } from '@/memory/engine';
+import { bindEngine, handleGenerationIntercept, requireSummaryFirst } from '@/memory/engine';
 import { runVectorRecall, shouldRecallForType } from '@/memory/vector/recall';
 import { refreshInjection } from '@/memory/inject';
 import { syncTimeTagRegex } from '@/memory/timeTag';
 import { loadArchivedMemory } from '@/memory/bookArchive';
-import { getContext } from '@/st/context';
+import { getContext, type STMessage } from '@/st/context';
+import { chatGuard } from '@/memory/chatSave';
 import { toast } from '@/st/toast';
 import { bindChatLifecycle, loadMemory } from '@/memory/store';
 import { checkForUpdate } from '@/memory/update';
@@ -27,6 +28,7 @@ import { createApp } from 'vue';
 function restoreBookMemory() {
   return loadArchivedMemory(() => { loadMemory(); refreshInjection(); }).catch(() => {
     toast('兔之书的聊天记忆副本读取或保存失败，请重新打开当前聊天重试。', 'error');
+    return false;
   });
 }
 
@@ -38,21 +40,34 @@ const HOST_ID = 'rabbit-book-app-host';
  * 这里委托给引擎判断「积压楼层过多」并按需拦截 + 插提示楼。挂在 globalThis 上供 ST 找到。
  */
 (globalThis as Record<string, unknown>).rabbit_generateInterceptor = async (
-  _chat: unknown,
+  prompt: STMessage[],
   _contextSize: number,
   abort: (immediately: boolean) => void,
   type: string | undefined,
 ): Promise<void> => {
+  const strict = requireSummaryFirst(type);
+  const current = chatGuard();
   try {
-    // 先走积压拦截:返回 true = 已 abort 本次生成,无需召回(生成不会发生)。
-    await restoreBookMemory();
-    const intercepted = await handleGenerationIntercept(type, abort);
+    const restored = await restoreBookMemory();
+    if (strict && (restored === false || !current() || !requireSummaryFirst(type))) {
+      abort(true);
+      return;
+    }
+    const intercepted = await handleGenerationIntercept(type, abort, prompt);
+    if (intercepted) return;
     // 放行且该类型需要召回 → 阻塞式向量召回(写注入槽后再放行生成)。
     // 召回内部自带向量开关/可用性判断,失败静默降级,绝不影响生成。
-    if (!intercepted && shouldRecallForType(type)) {
+    if (shouldRecallForType(type)) {
       await runVectorRecall();
     }
+    if (strict && !current()) abort(true);
   } catch (e) {
+    if (strict) {
+      abort(true);
+      console.error('[兔之书] 发送前整理失败', e);
+      toast('发送前整理失败，正文已暂停，请重新生成。', 'error');
+      return;
+    }
     console.error('[兔之书] 生成拦截器异常(放行本次生成)', e);
   }
 };

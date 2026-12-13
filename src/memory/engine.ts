@@ -1,3 +1,4 @@
+import { capturePrompt } from './promptCopy';
 import { chatGuard } from './chatSave';
 import type { ChatMsg } from '@/api/client';
 import { mainApiAvailable, requestCompletion, requestViaMainApi } from '@/api/client';
@@ -502,7 +503,7 @@ export async function summarizeReceivedInterval(floor: number): Promise<void> {
   const ctx = getContext();
   const chat = ctx?.chat;
   const interval = normalizeSummaryInterval(apiSettings.autoSummaryInterval);
-  if (interval <= 1 || busy || !engineActiveHere() || !apiSettings.autoSummaryEnabled ||
+  if (apiSettings.keepRecent === 0 || interval <= 1 || busy || !engineActiveHere() || !apiSettings.autoSummaryEnabled ||
       !ctx?.getCurrentChatId?.() || !chat || !isAiFloor(chat[floor]) || floor !== prevAiFloor(chat, false)) return;
   const group = nextIntervalGroup(chat, interval, floor);
   if (!group?.length || group[group.length - 1] !== floor) return;
@@ -573,8 +574,72 @@ export function openingPendingFloor(chat: STMessage[]): number {
   return lastAi;
 }
 
+/** 零保留时只由生成拦截器启动摘要，避免多个事件抢跑、失败后同轮重复请求。 */
+export function requireSummaryFirst(type?: string): boolean {
+  return apiSettings.keepRecent === 0 && apiSettings.autoSummaryEnabled && engineActiveHere() &&
+    type !== 'continue' && type !== 'quiet' && type !== 'impersonate' && !!getContext()?.getCurrentChatId?.();
+}
+
+async function prepareZeroKeep(
+  chat: STMessage[], skipLastAi: boolean, type: string | undefined, prompt?: STMessage[],
+): Promise<void> {
+  const current = chatGuard();
+  const last = chat.at(-1);
+  const length = chat.length;
+  const userText = last?.is_user ? last.mes : undefined;
+  const assertCurrent = () => {
+    if (!current() || chat.length !== length || chat.at(-1) !== last ||
+        (last?.is_user && last.mes !== userText) || !requireSummaryFirst(type)) {
+      throw new Error('等待摘要时聊天或设置发生了变化，请重新生成。');
+    }
+  };
+  const ceiling = prevAiFloor(chat, skipLastAi);
+  if (ceiling < 0) return;
+  const prune = prompt && capturePrompt(chat, prompt, type);
+  const pending = () => pendingAiFloors(chat).filter(f => f <= ceiling);
+  const inflight = currentSummaryPromise();
+  const waitingFor = floorBackfillState.floor;
+  if (inflight) {
+    await inflight;
+    assertCurrent();
+    if (waitingFor !== null && pending().includes(waitingFor)) {
+      throw new Error(engineState.lastError || '上一轮摘要未完成。');
+    }
+  }
+  if (busy) throw new Error('正在处理其他摘要，请完成后重试。');
+  const floors = pending();
+  const interval = normalizeSummaryInterval(apiSettings.autoSummaryInterval);
+  // 兼容从非零窗口切来时尚未成组的尾段。保留旧聊天积压保护，不发起无限补摘。
+  if (floors.length > Math.max(2, interval)) {
+    throw new Error('较早的聊天有多处缺摘，请先在摘要页批量补摘。');
+  }
+  if (typeof getContext()?.setExtensionPrompt !== 'function') throw new Error('酒馆的记忆注入接口不可用。');
+  if (floors.length) toast('正在整理上一轮摘要，完成后自动回复…', 'info');
+  const group = interval > 1 && floors.length > 1 ? nextIntervalGroup(chat, floors.length, ceiling) : undefined;
+  if (group === null) throw new Error('旧聊天中间已有摘要，请先在摘要页补齐缺楼。');
+  for (const f of group ? [group[group.length - 1]] : floors) {
+    assertCurrent();
+    if (busy) throw new Error('正在处理其他摘要，请完成后重试。');
+    await runSummary(f, { group, isCurrent: current });
+    assertCurrent();
+    if (!leafValid(chat[f]) || !getLeaf(chat[f])?.text?.trim()) {
+      throw new Error(engineState.lastError || '上一轮没有生成有效摘要。');
+    }
+  }
+  assertCurrent();
+  if (pending().length) throw new Error('还有未完成的摘要，请重新生成。');
+  if (!importedHistoryCovers(ceiling) && !getLeaf(chat[summaryOwner(chat, ceiling)])?.text?.trim()) {
+    throw new Error('上一轮的摘要内容为空，请在摘要页重新摘要该楼。');
+  }
+  await syncWindowHiddenState(chat);
+  assertCurrent();
+  if (!chat[ceiling]?.is_system) throw new Error('上一轮尚未隐藏，请重新生成。');
+  refreshInjection();
+  prune?.();
+}
+
 /**
- * 生成拦截器:每次「产出新正文」的生成前,守住不变式「除最后一条 AI 外其余都必须有摘要」。
+ * 非零窗口的生成拦截器:每次「产出新正文」的生成前,守住不变式「除最后一条 AI 外其余都必须有摘要」。
  * 判据 = holesExceptLast(末尾 AI 之前的待摘楼层),按数量分流:
  *  - 0 个 → 放行。
  *  - 恰好 1 个 → 等待正在后台生成的摘要;若事件时序未启动它,拦截器自行补这一楼。
@@ -594,6 +659,7 @@ export function openingPendingFloor(chat: STMessage[]): number {
 export async function handleGenerationIntercept(
   type: string | undefined,
   abort: (immediately: boolean) => void,
+  prompt?: STMessage[],
 ): Promise<boolean> {
   if (!engineActiveHere()) return false; // 排除角色/总开关关:不拦
   if (!apiSettings.autoSummaryEnabled) return false; // 自动摘要关 → 拦截一并关
@@ -608,6 +674,17 @@ export async function handleGenerationIntercept(
   const chat = ctx.chat ?? [];
   normalizeBacklogNotices(chat); // 兼容升级前已存在但尚未标记的提示楼
   const skipLastAi = shouldSkipLastAiForGeneration(chat, type);
+  if (requireSummaryFirst(type)) {
+    try {
+      await prepareZeroKeep(chat, skipLastAi, type, prompt);
+      return false;
+    } catch (e) {
+      abort(true);
+      engineState.lastError = e instanceof Error ? e.message : String(e);
+      toast('正文已暂停。' + engineState.lastError, 'error');
+      return true;
+    }
+  }
 
   const interval = normalizeSummaryInterval(apiSettings.autoSummaryInterval);
   if (interval > 1) {
@@ -864,7 +941,7 @@ export async function maybeSummarizePrevAi(
   if (!ctx) return;
   if (chat.length === 0) return;
 
-  if (normalizeSummaryInterval(apiSettings.autoSummaryInterval) > 1) return;
+  if (apiSettings.keepRecent === 0 || normalizeSummaryInterval(apiSettings.autoSummaryInterval) > 1) return;
   const holes = holesExceptLast(chat);
   if (holes.length > 1) {
     console.log('[兔之书] 多个摘要缺口,停止自动补摘,交由用户手动处理:', holes);
@@ -1018,6 +1095,7 @@ async function sendAndParse<T>(
  * 注:早退(busy/非 AI 楼等)也会经历「置 p → 立即 finally 清回 null」,只是 p 几乎瞬间 resolve,不构成有效在飞。
  */
 interface RunSummaryOptions {
+  isCurrent?: () => boolean;
   group?: number[];
   replaceLeaf?: LeafExtra;
   checkResummary?: boolean;
@@ -1244,7 +1322,7 @@ async function summarizeFloorWork(
     return { ...d, summary } as SummaryDelta & { summary: string };
   }, group ? 0 : undefined);
 
-  if (getContext()?.chat !== chat || getContext()?.getCurrentChatId?.() !== chatId ||
+  if (options.isCurrent?.() === false || getContext()?.chat !== chat || getContext()?.getCurrentChatId?.() !== chatId ||
       snapshot.some((s, n) => chat[start + n] !== s.m || s.text !== s.m.mes ||
         s.swipe !== s.m.swipe_id || s.omitted !== s.m.extra?.rabbit_omit || s.leaf !== getLeaf(s.m))) {
     throw new Error('摘要期间聊天或楼层已变化，已丢弃旧结果。');
@@ -1945,6 +2023,7 @@ export function bindEngine(): void {
 
   // 发新消息:此刻末尾 AI 是「上一条已定稿」的回复,从最早缺口开始顺序追赶到它。
   es.on(et.USER_MESSAGE_RENDERED, () => {
+    if (apiSettings.keepRecent === 0) return;
     console.log('[兔之书] USER_MESSAGE_RENDERED → 摘上一条 AI');
     void maybeSummarizePrevAi(false);
   });
@@ -1955,7 +2034,7 @@ export function bindEngine(): void {
   //    两者口径一旦不同步,重生/翻页会出现「补摘」与「正文生成」并行(见拦截器注释的「关键时序/口径」)。
   if (et.GENERATION_STARTED) {
     es.on(et.GENERATION_STARTED, (type?: string, _opts?: unknown, dryRun?: boolean) => {
-      if (dryRun) return;
+      if (dryRun || apiSettings.keepRecent === 0) return;
       if (type === 'quiet' || type === 'impersonate' || type === 'continue') return; // 非真实新回复
       const chat = getContext()?.chat ?? [];
       const skipLastAi = shouldSkipLastAiForGeneration(chat, type);
